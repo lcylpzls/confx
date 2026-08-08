@@ -81,6 +81,8 @@ cm, err := confx.NewConfigManager(confx.Toml, confx.WithHotReload(
 - 仅在 `Load` 成功后开始监听，同一 Manager 只保留最近一次 `Load` 的监听目标；
 - `Save` 写入被监听路径不会触发自我重载；
 - 文件被删除时回调错误，配置保持旧值；文件恢复后再变化会继续重载；
+- 文件变化需连续两次轮询状态一致后才触发重载，避免读到写入中间态
+  （如编辑器保存过程中的空文件）；
 - 轮询使用 `os.Stat`，不长期持有文件句柄；`ctx` 取消后 goroutine 与 ticker
   都会释放；
 - 轮询间隔必须大于 0，`ctx` 不能为 nil，否则返回 `CONF_INVALID_OPTION`。

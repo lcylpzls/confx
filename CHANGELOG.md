@@ -8,6 +8,7 @@
 
 - 配置热重载（可选）：`NewConfigManager(format, WithHotReload(ctx, interval, onChange))`；
 - 轮询检测文件变化（mtime/大小），成功后原子替换目标值，失败保留旧配置；
+- 变化稳定确认：文件需连续两次轮询状态一致才触发重载，避免读取到写入中间态；
 - `onChange` 回调携带错误（nil 表示成功），`ctx` 取消后停止监听；
 - 同一 Manager 仅保留最近一次 `Load` 的监听目标；`Save` 到被监听路径不触发自我重载；
 - 新增错误码 `CONF_INVALID_OPTION`（选项参数非法）；

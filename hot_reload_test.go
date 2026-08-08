@@ -15,6 +15,7 @@ import (
 const (
 	hotReloadV1 = "debug = true\n\n[server]\nhost = \"127.0.0.1\"\nport = 8080\n"
 	hotReloadV2 = "debug = true\n\n[server]\nhost = \"127.0.0.1\"\nport = 9090\n# v2\n"
+	hotReloadV3 = "debug = true\n\n[server]\nhost = \"127.0.0.1\"\nport = 9091\n# v3\n"
 )
 
 // collectNotify 构造非阻塞的错误回调与接收通道。
@@ -205,6 +206,35 @@ func TestHotReloadReplacesWatch(t *testing.T) {
 	}
 }
 
+func TestHotReloadChangeDuringPending(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch, onChange := collectNotify()
+	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 50*time.Millisecond, onChange))
+	if err != nil {
+		t.Fatalf("NewConfigManager 失败：%v", err)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeHotReloadFile(t, path, hotReloadV1)
+	var cfg testConfig
+	if err := cm.Load(path, &cfg); err != nil {
+		t.Fatalf("Load 失败：%v", err)
+	}
+	writeHotReloadFile(t, path, hotReloadV2)
+	writeHotReloadFile(t, path, hotReloadV3)
+	select {
+	case err := <-ch:
+		if err != nil {
+			t.Fatalf("最终版本重载应成功：%v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("等待最终版本重载超时")
+	}
+	if cfg.Server.Port != 9091 {
+		t.Errorf("应重载到最终版本：%+v", cfg)
+	}
+}
+
 func TestHotReloadCancelStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ch, onChange := collectNotify()
@@ -296,11 +326,75 @@ func TestReloadCheckStopped(t *testing.T) {
 		notified = true
 	}}
 	path := writeTemp(t, hotReloadV1)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat 失败：%v", err)
+	}
 	var cfg testConfig
-	w := &watchTarget{path: path, out: &cfg}
+	w := &watchTarget{
+		path:           path,
+		out:            &cfg,
+		pending:        true,
+		pendingModTime: info.ModTime(),
+		pendingSize:    info.Size(),
+	}
 	cm.watch = nil
 	cm.reload.check(cm, w)
 	if notified {
 		t.Error("已停止的监听不应回调")
+	}
+}
+
+func TestReloadCheckPendingChanged(t *testing.T) {
+	cm, err := NewConfigManager(Toml)
+	if err != nil {
+		t.Fatalf("NewConfigManager 失败：%v", err)
+	}
+	notified := false
+	cm.reload = &reloader{onChange: func(err error) {
+		notified = true
+	}}
+	path := writeTemp(t, hotReloadV1)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat 失败：%v", err)
+	}
+	var cfg testConfig
+	w := &watchTarget{
+		path:           path,
+		out:            &cfg,
+		pending:        true,
+		pendingModTime: info.ModTime().Add(-time.Hour),
+		pendingSize:    info.Size() + 1,
+	}
+	cm.watch = w
+	cm.reload.check(cm, w)
+	if notified {
+		t.Error("文件仍在变化时不应回调")
+	}
+	if !w.pending {
+		t.Error("应保持待确认状态")
+	}
+}
+
+func TestRefreshWatchClearsPending(t *testing.T) {
+	cm, err := NewConfigManager(Toml)
+	if err != nil {
+		t.Fatalf("NewConfigManager 失败：%v", err)
+	}
+	path := writeTemp(t, hotReloadV1)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat 失败：%v", err)
+	}
+	var cfg testConfig
+	w := &watchTarget{path: path, out: &cfg, pending: true}
+	cm.watch = w
+	cm.refreshWatchLocked(path)
+	if w.pending {
+		t.Error("刷新基线后应清除待确认状态")
+	}
+	if !w.modTime.Equal(info.ModTime()) || w.size != info.Size() {
+		t.Error("基线应更新为当前文件状态")
 	}
 }
