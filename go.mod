@@ -5,4 +5,7 @@ go 1.21
 require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/lcylpzls/errx v1.2.0
+	github.com/magiconair/properties v1.18.11
+	gopkg.in/ini.v1 v1.67.3
+	gopkg.in/yaml.v3 v3.0.1
 )

@@ -1,7 +1,8 @@
 # confx
 
-TOML 配置加载库，定位为大型项目的基础依赖之一。
-1 期仅支持 TOML 一种格式，严格校验未声明字段，错误统一使用
+多格式配置加载库，定位为大型项目的基础依赖之一。
+支持 TOML、YAML、CONF（properties）、INI、JSON 五种格式，
+严格校验未声明字段，错误统一使用
 [errx](https://github.com/lcylpzls/errx) 结构化错误。
 
 [![Go Version](https://img.shields.io/badge/Go-%3E%3D1.21-00ADD8?style=flat&logo=go)](https://go.dev/)
@@ -14,24 +15,45 @@ TOML 配置加载库，定位为大型项目的基础依赖之一。
 import "github.com/lcylpzls/confx"
 
 type Config struct {
-    Server struct {
-        Host string `toml:"host"`
-        Port int    `toml:"port"`
-    } `toml:"server"`
+	Server struct {
+		Host string `toml:"host"`
+		Port int    `toml:"port"`
+	} `toml:"server"`
+}
+
+cm, err := confx.NewConfigManager(confx.Toml)
+if err != nil {
+	return err
 }
 
 var cfg Config
-if err := confx.Load("config.toml", &cfg); err != nil {
-    // 错误码 CONF_READ_FAILED / CONF_INVALID_TOML / CONF_UNKNOWN_KEY
-    return err
+if err := cm.Load("config.toml", &cfg); err != nil {
+	// 错误码 CONF_READ_FAILED / CONF_INVALID_TOML / CONF_UNKNOWN_KEY
+	return err
+}
+
+if err := cm.Save("config.toml", cfg); err != nil {
+	// 错误码 CONF_WRITE_FAILED / CONF_INVALID_TOML
+	return err
 }
 ```
 
+## 支持格式
+
+| ConfigType | 格式 | 结构体标签 |
+| --- | --- | --- |
+| `Toml` | TOML | `toml` |
+| `Yaml` | YAML | `yaml` |
+| `Conf` | properties（key=value，点号嵌套键） | `conf` |
+| `Ini` | INI（小节 + 键值） | `ini` |
+| `Json` | JSON | `json` |
+
 ## 设计约定
 
-- **仅 TOML**：1 期只支持 TOML 格式，不自研解析器，复用 BurntSushi/toml；
-- **严格模式**：配置中出现结构体未声明的字段会返回 `CONF_UNKNOWN_KEY`，
-  防止拼写错误被静默忽略；
+- **统一入口**：`NewConfigManager(ConfigType)` 按格式注入小写 `loadXxx` /
+  `saveXxx` 函数对，对外仅暴露 `Load` / `Save` 两个方法；
+- **严格模式**：所有格式均校验未声明字段，拼写错误返回 `CONF_UNKNOWN_KEY`，
+  防止被静默忽略；
 - **错误统一**：读取失败 `KindUnavailable`，解析/绑定/未声明字段 `KindInvalid`，
   可用 `errx.Is` / `errors.As` 判断；
 - **质量门槛**：语句覆盖率 100%、fuzz、三平台 CI、staticcheck 零告警。

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
+	"reflect"
 	"testing"
 
 	"github.com/lcylpzls/errx"
@@ -12,123 +12,115 @@ import (
 
 type testConfig struct {
 	Server struct {
-		Host string `toml:"host"`
-		Port int    `toml:"port"`
-	} `toml:"server"`
-	Debug bool `toml:"debug"`
+		Host string `toml:"host" yaml:"host" json:"host" ini:"host" conf:"host"`
+		Port int    `toml:"port" yaml:"port" json:"port" ini:"port" conf:"port"`
+	} `toml:"server" yaml:"server" json:"server" ini:"server" conf:"server"`
+	Debug bool `toml:"debug" yaml:"debug" json:"debug" ini:"debug" conf:"debug"`
 }
 
-const validTOML = `
-debug = true
+func allFormats() []ConfigType {
+	return []ConfigType{Toml, Yaml, Conf, Ini, Json}
+}
 
-[server]
-host = "127.0.0.1"
-port = 8080
-`
-
-func TestParseSuccess(t *testing.T) {
+func wantConfig() testConfig {
 	var cfg testConfig
-	if err := Parse([]byte(validTOML), &cfg); err != nil {
-		t.Fatalf("Parse 失败：%v", err)
-	}
-	if cfg.Server.Host != "127.0.0.1" || cfg.Server.Port != 8080 || !cfg.Debug {
-		t.Errorf("绑定结果不符：%+v", cfg)
-	}
+	cfg.Server.Host = "127.0.0.1"
+	cfg.Server.Port = 8080
+	cfg.Debug = true
+	return cfg
 }
 
-func TestLoadSuccess(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(path, []byte(validTOML), 0o600); err != nil {
+func mustManager(t *testing.T, format ConfigType) *ConfigManager {
+	t.Helper()
+	cm, err := NewConfigManager(format)
+	if err != nil {
+		t.Fatalf("NewConfigManager(%d) 失败：%v", format, err)
+	}
+	return cm
+}
+
+func writeTemp(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatalf("写临时配置文件失败：%v", err)
 	}
-	var cfg testConfig
-	if err := Load(path, &cfg); err != nil {
-		t.Fatalf("Load 失败：%v", err)
-	}
-	if cfg.Server.Port != 8080 {
-		t.Errorf("Load 绑定结果不符：%+v", cfg)
+	return path
+}
+
+func TestNewConfigManager(t *testing.T) {
+	for _, format := range allFormats() {
+		if cm := mustManager(t, format); cm == nil {
+			t.Errorf("格式 %d 应返回非空管理器", format)
+		}
 	}
 }
 
-func TestLoadMissingFile(t *testing.T) {
-	var cfg testConfig
-	err := Load(filepath.Join(t.TempDir(), "not-exist.toml"), &cfg)
-	if err == nil {
-		t.Fatal("缺失文件应返回错误")
-	}
-	if !errx.Is(err, CodeReadFailed) {
-		t.Errorf("错误码不符：%v", err)
-	}
-	if errx.KindOf(err) != errx.KindUnavailable {
-		t.Errorf("分类不符：%v", errx.KindOf(err))
-	}
-}
-
-func TestLoadDirectory(t *testing.T) {
-	var cfg testConfig
-	if err := Load(t.TempDir(), &cfg); err == nil {
-		t.Error("读取目录应返回错误")
-	}
-}
-
-func TestParseInvalidSyntax(t *testing.T) {
-	var cfg testConfig
-	err := Parse([]byte("server = ["), &cfg)
-	if err == nil {
-		t.Fatal("非法 TOML 应返回错误")
-	}
-	if !errx.Is(err, CodeInvalidTOML) || errx.KindOf(err) != errx.KindInvalid {
+func TestNewConfigManagerUnsupported(t *testing.T) {
+	_, err := NewConfigManager(ConfigType(99))
+	if !errx.Is(err, CodeUnsupportedFormat) || errx.KindOf(err) != errx.KindInvalid {
 		t.Errorf("错误码/分类不符：%v", err)
 	}
 }
 
-func TestParseTypeMismatch(t *testing.T) {
+func TestZeroValueConfigManager(t *testing.T) {
+	var cm ConfigManager
 	var cfg testConfig
-	if err := Parse([]byte("[server]\nport = \"abc\"\n"), &cfg); err == nil {
-		t.Error("类型不匹配应返回错误")
+	if err := cm.Load(filepath.Join(t.TempDir(), "不存在"), &cfg); !errx.Is(err, CodeUnsupportedFormat) {
+		t.Errorf("零值 Load 应返回 CodeUnsupportedFormat：%v", err)
+	}
+	if err := cm.Save(filepath.Join(t.TempDir(), "x"), testConfig{}); !errx.Is(err, CodeUnsupportedFormat) {
+		t.Errorf("零值 Save 应返回 CodeUnsupportedFormat：%v", err)
 	}
 }
 
-func TestParseUnknownKey(t *testing.T) {
-	cases := []string{
-		"[server]\nhost = \"h\"\nport = 1\nunknown = 1\n",
-		"[server]\nhost = \"h\"\nport = 1\n[extra]\nx = 1\n",
-	}
-	for _, data := range cases {
-		var cfg testConfig
-		err := Parse([]byte(data), &cfg)
-		if err == nil {
-			t.Fatalf("未声明字段应返回错误：%s", data)
-		}
-		if !errx.Is(err, CodeUnknownKey) {
-			t.Errorf("错误码不符：%v", err)
-		}
-		if !strings.Contains(err.Error(), "server.") && !strings.Contains(err.Error(), "extra") {
-			t.Errorf("错误应包含未声明字段路径：%v", err)
+func TestLoadInvalidTarget(t *testing.T) {
+	targets := []any{nil, testConfig{}, (*testConfig)(nil)}
+	for _, format := range allFormats() {
+		cm := mustManager(t, format)
+		for _, out := range targets {
+			if err := cm.Load(filepath.Join(t.TempDir(), "不存在"), out); !errx.Is(err, CodeInvalidTarget) {
+				t.Errorf("格式 %d 目标 %v 应返回 CodeInvalidTarget：%v", format, out, err)
+			}
 		}
 	}
 }
 
-func TestParseInvalidTarget(t *testing.T) {
-	var cfg testConfig
-	cases := []any{
-		nil,
-		cfg,
-		(*testConfig)(nil),
-	}
-	for _, out := range cases {
-		if err := Parse([]byte(validTOML), out); !errx.Is(err, CodeInvalidTarget) {
-			t.Errorf("非法目标应返回 CodeInvalidTarget：%v", err)
+func TestSaveInvalidData(t *testing.T) {
+	data := []any{nil, (*testConfig)(nil)}
+	for _, format := range allFormats() {
+		cm := mustManager(t, format)
+		for _, d := range data {
+			if err := cm.Save(filepath.Join(t.TempDir(), "x"), d); !errx.Is(err, CodeInvalidTarget) {
+				t.Errorf("格式 %d 数据 %v 应返回 CodeInvalidTarget：%v", format, d, err)
+			}
 		}
+	}
+}
+
+func TestPointerOf(t *testing.T) {
+	cfg := testConfig{}
+	p := pointerOf(cfg)
+	if reflect.ValueOf(p).Kind() != reflect.Ptr {
+		t.Error("非指针值应转换为指针")
+	}
+	if got := pointerOf(&cfg); got != any(&cfg) {
+		t.Error("指针值应原样返回")
 	}
 }
 
 func TestCodesRegistered(t *testing.T) {
 	for code, desc := range map[errx.Code]string{
-		CodeReadFailed:    "配置文件读取失败",
-		CodeInvalidTOML:   "TOML 解析或类型绑定失败",
-		CodeUnknownKey:    "配置包含未声明字段",
-		CodeInvalidTarget: "配置目标必须为非空指针",
+		CodeReadFailed:        "配置文件读取失败",
+		CodeInvalidTOML:       "TOML 解析、绑定或序列化失败",
+		CodeInvalidYAML:       "YAML 解析、绑定或序列化失败",
+		CodeInvalidConf:       "CONF 解析、绑定或序列化失败",
+		CodeInvalidINI:        "INI 解析、绑定或序列化失败",
+		CodeInvalidJSON:       "JSON 解析、绑定或序列化失败",
+		CodeUnknownKey:        "配置包含未声明字段",
+		CodeInvalidTarget:     "配置目标必须为非空指针",
+		CodeWriteFailed:       "配置文件写入失败",
+		CodeUnsupportedFormat: "不支持的配置格式",
 	} {
 		if got := errx.Describe(code); got != desc {
 			t.Errorf("错误码 %s 说明不符：got %q, want %q", code, got, desc)
@@ -137,8 +129,9 @@ func TestCodesRegistered(t *testing.T) {
 }
 
 func TestErrorsCompat(t *testing.T) {
+	cm := mustManager(t, Toml)
 	var cfg testConfig
-	err := Parse([]byte("[server]\nunknown = 1\n"), &cfg)
+	err := cm.Load(filepath.Join(t.TempDir(), "不存在.toml"), &cfg)
 	if err == nil {
 		t.Fatal("应返回错误")
 	}
