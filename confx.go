@@ -8,6 +8,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync"
 
 	"github.com/lcylpzls/errx"
 )
@@ -51,6 +52,8 @@ const (
 	CodeWriteFailed errx.Code = "CONF_WRITE_FAILED"
 	// CodeUnsupportedFormat 不支持的配置格式。
 	CodeUnsupportedFormat errx.Code = "CONF_UNSUPPORTED_FORMAT"
+	// CodeInvalidOption 选项参数非法。
+	CodeInvalidOption errx.Code = "CONF_INVALID_OPTION"
 )
 
 func init() {
@@ -64,30 +67,45 @@ func init() {
 	errx.RegisterCode(CodeInvalidTarget, "配置目标必须为非空指针")
 	errx.RegisterCode(CodeWriteFailed, "配置文件写入失败")
 	errx.RegisterCode(CodeUnsupportedFormat, "不支持的配置格式")
+	errx.RegisterCode(CodeInvalidOption, "选项参数非法")
 }
 
 // ConfigManager 是配置管理入口，持有指定格式的加载与保存函数。
 type ConfigManager struct {
 	load func(path string, out any) error
 	save func(path string, data any) error
+
+	reload *reloader
+	mu     sync.Mutex
+	watch  *watchTarget
 }
 
 // NewConfigManager 创建指定格式的配置管理器。
-func NewConfigManager(format ConfigType) (*ConfigManager, error) {
+func NewConfigManager(format ConfigType, opts ...Option) (*ConfigManager, error) {
+	var cm *ConfigManager
 	switch format {
 	case Toml:
-		return &ConfigManager{load: loadToml, save: saveToml}, nil
+		cm = &ConfigManager{load: loadToml, save: saveToml}
 	case Yaml:
-		return &ConfigManager{load: loadYaml, save: saveYaml}, nil
+		cm = &ConfigManager{load: loadYaml, save: saveYaml}
 	case Conf:
-		return &ConfigManager{load: loadConf, save: saveConf}, nil
+		cm = &ConfigManager{load: loadConf, save: saveConf}
 	case Ini:
-		return &ConfigManager{load: loadIni, save: saveIni}, nil
+		cm = &ConfigManager{load: loadIni, save: saveIni}
 	case Json:
-		return &ConfigManager{load: loadJson, save: saveJson}, nil
+		cm = &ConfigManager{load: loadJson, save: saveJson}
 	default:
 		return nil, errx.Newf(errx.KindInvalid, CodeUnsupportedFormat, "不支持的配置格式：%d", format)
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(cm)
+		}
+	}
+	if cm.reload != nil && (cm.reload.ctx == nil || cm.reload.interval <= 0) {
+		return nil, errx.Newf(errx.KindInvalid, CodeInvalidOption, "热重载选项非法：ctx 不能为空且轮询间隔必须大于 0")
+	}
+	return cm, nil
 }
 
 // Load 从 path 加载配置并绑定到 out。
@@ -98,7 +116,16 @@ func (m *ConfigManager) Load(path string, out any) error {
 	if m.load == nil {
 		return errx.Newf(errx.KindInvalid, CodeUnsupportedFormat, "配置管理器未初始化")
 	}
-	return m.load(path, out)
+	rv := reflect.ValueOf(out)
+	tmp := reflect.New(rv.Type().Elem())
+	if err := m.load(path, tmp.Interface()); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	rv.Elem().Set(tmp.Elem())
+	m.startWatchLocked(path, out)
+	m.mu.Unlock()
+	return nil
 }
 
 // Save 将 data 序列化后写入 path。
@@ -109,7 +136,13 @@ func (m *ConfigManager) Save(path string, data any) error {
 	if m.save == nil {
 		return errx.Newf(errx.KindInvalid, CodeUnsupportedFormat, "配置管理器未初始化")
 	}
-	return m.save(path, data)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.save(path, data); err != nil {
+		return err
+	}
+	m.refreshWatchLocked(path)
+	return nil
 }
 
 // checkTarget 校验 Load 目标必须是非空指针。

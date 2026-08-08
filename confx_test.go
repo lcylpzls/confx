@@ -121,6 +121,7 @@ func TestCodesRegistered(t *testing.T) {
 		CodeInvalidTarget:     "配置目标必须为非空指针",
 		CodeWriteFailed:       "配置文件写入失败",
 		CodeUnsupportedFormat: "不支持的配置格式",
+		CodeInvalidOption:     "选项参数非法",
 	} {
 		if got := errx.Describe(code); got != desc {
 			t.Errorf("错误码 %s 说明不符：got %q, want %q", code, got, desc)

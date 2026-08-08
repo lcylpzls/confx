@@ -38,6 +38,53 @@ if err := cm.Save("config.toml", cfg); err != nil {
 }
 ```
 
+## 配置热重载（可选）
+
+初始化时传入 `WithHotReload` 即可开启热重载：轮询检测文件变化，
+成功后原子替换目标值并回调 `onChange(nil)`，失败保留旧配置并回调错误；
+`ctx` 取消后停止监听。
+
+```go
+ctx, cancel := context.WithCancel(context.Background())
+defer cancel()
+
+cm, err := confx.NewConfigManager(confx.Toml, confx.WithHotReload(
+	ctx,
+	time.Second,
+	func(err error) {
+		if err != nil {
+			log.Printf("配置重载失败：%v", err)
+			return
+		}
+		log.Println("配置已重载")
+	},
+)) 
+```
+
+监听资源随 `ctx` 的取消而释放：程序优雅退出时（例如收到
+`SIGINT` / `SIGTERM`）调用 `cancel()` 即可停止轮询 goroutine。
+标准库的 `signal.NotifyContext` 可以把这个流程自动化：
+
+```go
+ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+defer stop()
+
+cm, err := confx.NewConfigManager(confx.Toml, confx.WithHotReload(
+	ctx,
+	time.Second,
+	func(err error) { /* 重载结果处理 */ },
+))
+```
+
+热重载行为约定：
+
+- 仅在 `Load` 成功后开始监听，同一 Manager 只保留最近一次 `Load` 的监听目标；
+- `Save` 写入被监听路径不会触发自我重载；
+- 文件被删除时回调错误，配置保持旧值；文件恢复后再变化会继续重载；
+- 轮询使用 `os.Stat`，不长期持有文件句柄；`ctx` 取消后 goroutine 与 ticker
+  都会释放；
+- 轮询间隔必须大于 0，`ctx` 不能为 nil，否则返回 `CONF_INVALID_OPTION`。
+
 ## 支持格式
 
 | ConfigType | 格式 | 结构体标签 |
@@ -52,6 +99,8 @@ if err := cm.Save("config.toml", cfg); err != nil {
 
 - **统一入口**：`NewConfigManager(ConfigType)` 按格式注入小写 `loadXxx` /
   `saveXxx` 函数对，对外仅暴露 `Load` / `Save` 两个方法；
+- **热重载可选**：`WithHotReload(ctx, interval, onChange)` 按需开启，
+  失败保留旧配置，不新增公开方法；
 - **严格模式**：所有格式均校验未声明字段，拼写错误返回 `CONF_UNKNOWN_KEY`，
   防止被静默忽略；
 - **错误统一**：读取失败 `KindUnavailable`，解析/绑定/未声明字段 `KindInvalid`，

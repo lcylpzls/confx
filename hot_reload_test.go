@@ -1,0 +1,306 @@
+package confx
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/lcylpzls/errx"
+)
+
+const (
+	hotReloadV1 = "debug = true\n\n[server]\nhost = \"127.0.0.1\"\nport = 8080\n"
+	hotReloadV2 = "debug = true\n\n[server]\nhost = \"127.0.0.1\"\nport = 9090\n# v2\n"
+)
+
+// collectNotify 构造非阻塞的错误回调与接收通道。
+func collectNotify() (chan error, func(err error)) {
+	ch := make(chan error, 16)
+	return ch, func(err error) {
+		select {
+		case ch <- err:
+		default:
+		}
+	}
+}
+
+func writeHotReloadFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("写配置文件失败：%v", err)
+	}
+}
+
+func TestHotReloadReloads(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch, onChange := collectNotify()
+	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 10*time.Millisecond, onChange))
+	if err != nil {
+		t.Fatalf("NewConfigManager 失败：%v", err)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeHotReloadFile(t, path, hotReloadV1)
+	var cfg testConfig
+	if err := cm.Load(path, &cfg); err != nil {
+		t.Fatalf("Load 失败：%v", err)
+	}
+	writeHotReloadFile(t, path, hotReloadV2)
+	select {
+	case err := <-ch:
+		if err != nil {
+			t.Fatalf("重载应成功：%v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("等待重载超时")
+	}
+	if cfg.Server.Port != 9090 {
+		t.Errorf("配置未更新：%+v", cfg)
+	}
+}
+
+func TestHotReloadErrorKeepsOldConfig(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch, onChange := collectNotify()
+	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 10*time.Millisecond, onChange))
+	if err != nil {
+		t.Fatalf("NewConfigManager 失败：%v", err)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeHotReloadFile(t, path, hotReloadV1)
+	var cfg testConfig
+	if err := cm.Load(path, &cfg); err != nil {
+		t.Fatalf("Load 失败：%v", err)
+	}
+	writeHotReloadFile(t, path, "[server\nport = bad\n")
+	select {
+	case err := <-ch:
+		if err == nil {
+			t.Fatal("非法内容应回调错误")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("等待失败回调超时")
+	}
+	if cfg.Server.Port != 8080 {
+		t.Errorf("失败重载不应修改配置：%+v", cfg)
+	}
+	writeHotReloadFile(t, path, hotReloadV2)
+	select {
+	case err := <-ch:
+		if err != nil {
+			t.Fatalf("修复后重载应成功：%v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("等待修复后重载超时")
+	}
+	if cfg.Server.Port != 9090 {
+		t.Errorf("修复后配置未更新：%+v", cfg)
+	}
+}
+
+func TestHotReloadFileRemoved(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch, onChange := collectNotify()
+	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 10*time.Millisecond, onChange))
+	if err != nil {
+		t.Fatalf("NewConfigManager 失败：%v", err)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeHotReloadFile(t, path, hotReloadV1)
+	var cfg testConfig
+	if err := cm.Load(path, &cfg); err != nil {
+		t.Fatalf("Load 失败：%v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("删除配置文件失败：%v", err)
+	}
+	select {
+	case err := <-ch:
+		if err == nil {
+			t.Fatal("文件删除应回调错误")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("等待删除回调超时")
+	}
+	if cfg.Server.Port != 8080 {
+		t.Errorf("文件删除不应修改配置：%+v", cfg)
+	}
+}
+
+func TestHotReloadSaveNoSelfTrigger(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var calls atomic.Int32
+	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 20*time.Millisecond, func(err error) {
+		calls.Add(1)
+	}))
+	if err != nil {
+		t.Fatalf("NewConfigManager 失败：%v", err)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeHotReloadFile(t, path, hotReloadV1)
+	var cfg testConfig
+	if err := cm.Load(path, &cfg); err != nil {
+		t.Fatalf("Load 失败：%v", err)
+	}
+	if err := cm.Save(path, wantConfig()); err != nil {
+		t.Fatalf("Save 失败：%v", err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if calls.Load() != 0 {
+		t.Errorf("Save 不应触发重载：%d", calls.Load())
+	}
+	if cfg.Server.Port != 8080 {
+		t.Errorf("配置不应被修改：%+v", cfg)
+	}
+}
+
+func TestHotReloadReplacesWatch(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch, onChange := collectNotify()
+	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 10*time.Millisecond, onChange))
+	if err != nil {
+		t.Fatalf("NewConfigManager 失败：%v", err)
+	}
+	dir := t.TempDir()
+	pathA := filepath.Join(dir, "a.toml")
+	pathB := filepath.Join(dir, "b.toml")
+	writeHotReloadFile(t, pathA, hotReloadV1)
+	writeHotReloadFile(t, pathB, hotReloadV1)
+	var cfg testConfig
+	if err := cm.Load(pathA, &cfg); err != nil {
+		t.Fatalf("Load A 失败：%v", err)
+	}
+	if err := cm.Load(pathB, &cfg); err != nil {
+		t.Fatalf("Load B 失败：%v", err)
+	}
+	writeHotReloadFile(t, pathA, hotReloadV2)
+	time.Sleep(120 * time.Millisecond)
+	select {
+	case err := <-ch:
+		t.Fatalf("旧监听不应回调：%v", err)
+	default:
+	}
+	if cfg.Server.Port != 8080 {
+		t.Errorf("旧监听不应覆盖配置：%+v", cfg)
+	}
+	writeHotReloadFile(t, pathB, hotReloadV2)
+	select {
+	case err := <-ch:
+		if err != nil {
+			t.Fatalf("新监听重载应成功：%v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("等待新监听重载超时")
+	}
+	if cfg.Server.Port != 9090 {
+		t.Errorf("新监听配置未更新：%+v", cfg)
+	}
+}
+
+func TestHotReloadCancelStops(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ch, onChange := collectNotify()
+	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 10*time.Millisecond, onChange))
+	if err != nil {
+		t.Fatalf("NewConfigManager 失败：%v", err)
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeHotReloadFile(t, path, hotReloadV1)
+	var cfg testConfig
+	if err := cm.Load(path, &cfg); err != nil {
+		t.Fatalf("Load 失败：%v", err)
+	}
+	cancel()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		cm.mu.Lock()
+		stopped := cm.watch == nil
+		cm.mu.Unlock()
+		if stopped {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("监听未在取消后停止")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	writeHotReloadFile(t, path, hotReloadV2)
+	time.Sleep(120 * time.Millisecond)
+	select {
+	case err := <-ch:
+		t.Fatalf("取消后不应回调：%v", err)
+	default:
+	}
+	if cfg.Server.Port != 8080 {
+		t.Errorf("取消后配置不应被修改：%+v", cfg)
+	}
+}
+
+func TestNewConfigManagerInvalidHotReload(t *testing.T) {
+	ctx := context.Background()
+	var nilCtx context.Context // 用于验证 nil ctx 的非法选项校验
+	opts := []Option{
+		WithHotReload(nilCtx, time.Second, nil),
+		WithHotReload(ctx, 0, nil),
+	}
+	for _, opt := range opts {
+		cm, err := NewConfigManager(Toml, opt)
+		if cm != nil || !errx.Is(err, CodeInvalidOption) || errx.KindOf(err) != errx.KindInvalid {
+			t.Errorf("非法选项应返回 CodeInvalidOption：%v", err)
+		}
+	}
+}
+
+func TestNewConfigManagerNilOption(t *testing.T) {
+	cm, err := NewConfigManager(Toml, nil)
+	if err != nil || cm == nil {
+		t.Errorf("nil 选项应被忽略：%v", err)
+	}
+}
+
+func TestReloadNotifyNilCallback(t *testing.T) {
+	r := &reloader{onChange: nil}
+	r.notify(errors.New("重载失败")) // 不应 panic
+}
+
+func TestReloadIntoStoppedWatch(t *testing.T) {
+	cm, err := NewConfigManager(Toml)
+	if err != nil {
+		t.Fatalf("NewConfigManager 失败：%v", err)
+	}
+	path := writeTemp(t, hotReloadV1)
+	var cfg testConfig
+	w := &watchTarget{path: path, out: &cfg}
+	cm.watch = nil
+	swapped, err := cm.reloadInto(w)
+	if swapped || err != nil {
+		t.Errorf("已停止的监听不应写入：swapped=%v err=%v", swapped, err)
+	}
+}
+
+func TestReloadCheckStopped(t *testing.T) {
+	cm, err := NewConfigManager(Toml)
+	if err != nil {
+		t.Fatalf("NewConfigManager 失败：%v", err)
+	}
+	notified := false
+	cm.reload = &reloader{interval: time.Millisecond, onChange: func(err error) {
+		notified = true
+	}}
+	path := writeTemp(t, hotReloadV1)
+	var cfg testConfig
+	w := &watchTarget{path: path, out: &cfg}
+	cm.watch = nil
+	cm.reload.check(cm, w)
+	if notified {
+		t.Error("已停止的监听不应回调")
+	}
+}
