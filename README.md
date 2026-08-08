@@ -107,6 +107,8 @@ cm, err := confx.NewConfigManager(confx.Toml, confx.WithHotReload(
   防止被静默忽略；
 - **错误统一**：读取失败 `KindUnavailable`，解析/绑定/未声明字段 `KindInvalid`，
   可用 `errx.Is` / `errors.As` 判断；
+- **失败不改值**：`Load` 先解析到临时对象，成功后整体替换 `out`；解析失败时
+  传入的 `out` 保持原值，程序可先初始化默认配置，失败后继续使用；
 - **质量门槛**：语句覆盖率 100%、fuzz、三平台 CI、staticcheck 零告警。
 
 ## 文档

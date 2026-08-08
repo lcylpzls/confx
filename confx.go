@@ -108,7 +108,7 @@ func NewConfigManager(format ConfigType, opts ...Option) (*ConfigManager, error)
 	return cm, nil
 }
 
-// Load 从 path 加载配置并绑定到 out。
+// Load 从 path 加载配置并绑定到 out。解析失败时不会修改 out。
 func (m *ConfigManager) Load(path string, out any) error {
 	if err := checkTarget(out); err != nil {
 		return err

@@ -114,6 +114,23 @@ func TestLoadTypeMismatch(t *testing.T) {
 	}
 }
 
+func TestLoadFailureKeepsOut(t *testing.T) {
+	for _, tc := range formatCases {
+		for _, data := range []string{tc.syntax, tc.invalid} {
+			t.Run(tc.name, func(t *testing.T) {
+				cm := mustManager(t, tc.format)
+				out := wantConfig()
+				if err := cm.Load(writeTemp(t, data), &out); err == nil {
+					t.Fatal("非法内容应返回错误")
+				}
+				if out != wantConfig() {
+					t.Errorf("解析失败不应修改 out：%+v", out)
+				}
+			})
+		}
+	}
+}
+
 func TestLoadUnknownKey(t *testing.T) {
 	for _, tc := range formatCases {
 		for _, data := range tc.unknown {
