@@ -26,7 +26,7 @@ func loadConf(path string, out any) error {
 func parseConf(data []byte, out any) error {
 	p, err := properties.Load(data, properties.UTF8)
 	if err != nil {
-		return errx.Wrap(err, errx.KindInvalid, CodeInvalidConf, "CONF 解析失败")
+		return errx.WrapCode(err, CodeInvalidConf, "CONF 解析失败")
 	}
 	p.DisableExpansion = true
 	expected := collectKeys(reflect.TypeOf(out).Elem(), "conf", ".")
@@ -41,7 +41,7 @@ func parseConf(data []byte, out any) error {
 		return unknownKeyErr(unknown)
 	}
 	if err := bindConf(p, out); err != nil {
-		return errx.Wrap(err, errx.KindInvalid, CodeInvalidConf, "CONF 绑定失败")
+		return errx.WrapCode(err, CodeInvalidConf, "CONF 绑定失败")
 	}
 	return nil
 }
@@ -50,7 +50,7 @@ func parseConf(data []byte, out any) error {
 func saveConf(path string, data any) error {
 	buf, err := encodeConf(data)
 	if err != nil {
-		return errx.Wrap(err, errx.KindInvalid, CodeInvalidConf, "CONF 序列化失败")
+		return errx.WrapCode(err, CodeInvalidConf, "CONF 序列化失败")
 	}
 	return writeConfigFile(path, buf)
 }

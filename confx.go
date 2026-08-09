@@ -58,16 +58,27 @@ const (
 
 func init() {
 	errx.RegisterCode(CodeReadFailed, "配置文件读取失败")
+	errx.RegisterCodeKind(CodeReadFailed, errx.KindUnavailable)
 	errx.RegisterCode(CodeInvalidTOML, "TOML 解析、绑定或序列化失败")
+	errx.RegisterCodeKind(CodeInvalidTOML, errx.KindInvalid)
 	errx.RegisterCode(CodeInvalidYAML, "YAML 解析、绑定或序列化失败")
+	errx.RegisterCodeKind(CodeInvalidYAML, errx.KindInvalid)
 	errx.RegisterCode(CodeInvalidConf, "CONF 解析、绑定或序列化失败")
+	errx.RegisterCodeKind(CodeInvalidConf, errx.KindInvalid)
 	errx.RegisterCode(CodeInvalidINI, "INI 解析、绑定或序列化失败")
+	errx.RegisterCodeKind(CodeInvalidINI, errx.KindInvalid)
 	errx.RegisterCode(CodeInvalidJSON, "JSON 解析、绑定或序列化失败")
+	errx.RegisterCodeKind(CodeInvalidJSON, errx.KindInvalid)
 	errx.RegisterCode(CodeUnknownKey, "配置包含未声明字段")
+	errx.RegisterCodeKind(CodeUnknownKey, errx.KindInvalid)
 	errx.RegisterCode(CodeInvalidTarget, "配置目标必须为非空指针")
+	errx.RegisterCodeKind(CodeInvalidTarget, errx.KindInvalid)
 	errx.RegisterCode(CodeWriteFailed, "配置文件写入失败")
+	errx.RegisterCodeKind(CodeWriteFailed, errx.KindUnavailable)
 	errx.RegisterCode(CodeUnsupportedFormat, "不支持的配置格式")
+	errx.RegisterCodeKind(CodeUnsupportedFormat, errx.KindInvalid)
 	errx.RegisterCode(CodeInvalidOption, "选项参数非法")
+	errx.RegisterCodeKind(CodeInvalidOption, errx.KindInvalid)
 }
 
 // ConfigManager 是配置管理入口，持有指定格式的加载与保存函数。
@@ -95,7 +106,7 @@ func NewConfigManager(format ConfigType, opts ...Option) (*ConfigManager, error)
 	case Json:
 		cm = &ConfigManager{load: loadJson, save: saveJson}
 	default:
-		return nil, errx.Newf(errx.KindInvalid, CodeUnsupportedFormat, "不支持的配置格式：%d", format)
+		return nil, errx.NewCodef(CodeUnsupportedFormat, "不支持的配置格式：%d", format)
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -103,7 +114,7 @@ func NewConfigManager(format ConfigType, opts ...Option) (*ConfigManager, error)
 		}
 	}
 	if cm.reload != nil && (cm.reload.ctx == nil || cm.reload.interval <= 0) {
-		return nil, errx.Newf(errx.KindInvalid, CodeInvalidOption, "热重载选项非法：ctx 不能为空且轮询间隔必须大于 0")
+		return nil, errx.NewCodef(CodeInvalidOption, "热重载选项非法：ctx 不能为空且轮询间隔必须大于 0")
 	}
 	return cm, nil
 }
@@ -114,7 +125,7 @@ func (m *ConfigManager) Load(path string, out any) error {
 		return err
 	}
 	if m.load == nil {
-		return errx.Newf(errx.KindInvalid, CodeUnsupportedFormat, "配置管理器未初始化")
+		return errx.NewCodef(CodeUnsupportedFormat, "配置管理器未初始化")
 	}
 	rv := reflect.ValueOf(out)
 	tmp := reflect.New(rv.Type().Elem())
@@ -134,7 +145,7 @@ func (m *ConfigManager) Save(path string, data any) error {
 		return err
 	}
 	if m.save == nil {
-		return errx.Newf(errx.KindInvalid, CodeUnsupportedFormat, "配置管理器未初始化")
+		return errx.NewCodef(CodeUnsupportedFormat, "配置管理器未初始化")
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -149,7 +160,7 @@ func (m *ConfigManager) Save(path string, data any) error {
 func checkTarget(out any) error {
 	rv := reflect.ValueOf(out)
 	if !rv.IsValid() || rv.Kind() != reflect.Ptr || rv.IsNil() {
-		return errx.New(errx.KindInvalid, CodeInvalidTarget, "配置目标必须为非空指针")
+		return errx.NewCode(CodeInvalidTarget, "配置目标必须为非空指针")
 	}
 	return nil
 }
@@ -158,7 +169,7 @@ func checkTarget(out any) error {
 func checkData(data any) error {
 	rv := reflect.ValueOf(data)
 	if !rv.IsValid() || (rv.Kind() == reflect.Ptr && rv.IsNil()) {
-		return errx.New(errx.KindInvalid, CodeInvalidTarget, "配置数据不能为空")
+		return errx.NewCode(CodeInvalidTarget, "配置数据不能为空")
 	}
 	return nil
 }
@@ -178,7 +189,7 @@ func pointerOf(data any) any {
 func readConfigFile(path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, errx.Wrap(err, errx.KindUnavailable, CodeReadFailed, "读取配置文件失败")
+		return nil, errx.WrapCode(err, CodeReadFailed, "读取配置文件失败")
 	}
 	return data, nil
 }
@@ -186,12 +197,12 @@ func readConfigFile(path string) ([]byte, error) {
 // writeConfigFile 写入配置文件，失败统一包装为 CodeWriteFailed。
 func writeConfigFile(path string, data []byte) error {
 	if err := os.WriteFile(path, data, 0o600); err != nil {
-		return errx.Wrap(err, errx.KindUnavailable, CodeWriteFailed, "写入配置文件失败")
+		return errx.WrapCode(err, CodeWriteFailed, "写入配置文件失败")
 	}
 	return nil
 }
 
 // unknownKeyErr 构造未声明字段错误。
 func unknownKeyErr(keys []string) error {
-	return errx.Newf(errx.KindInvalid, CodeUnknownKey, "配置包含未声明字段：%s", strings.Join(keys, ", "))
+	return errx.NewCodef(CodeUnknownKey, "配置包含未声明字段：%s", strings.Join(keys, ", "))
 }

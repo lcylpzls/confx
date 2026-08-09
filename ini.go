@@ -22,10 +22,10 @@ func loadIni(path string, out any) error {
 func parseIni(data []byte, out any) error {
 	cfg, err := ini.Load(data)
 	if err != nil {
-		return errx.Wrap(err, errx.KindInvalid, CodeInvalidINI, "INI 解析失败")
+		return errx.WrapCode(err, CodeInvalidINI, "INI 解析失败")
 	}
 	if err := cfg.StrictMapTo(out); err != nil {
-		return errx.Wrap(err, errx.KindInvalid, CodeInvalidINI, "INI 绑定失败")
+		return errx.WrapCode(err, CodeInvalidINI, "INI 绑定失败")
 	}
 	if unknown := iniUnknownKeys(cfg, reflect.TypeOf(out).Elem()); len(unknown) > 0 {
 		return unknownKeyErr(unknown)
@@ -37,7 +37,7 @@ func parseIni(data []byte, out any) error {
 func saveIni(path string, data any) error {
 	cfg := ini.Empty()
 	if err := cfg.ReflectFrom(pointerOf(data)); err != nil {
-		return errx.Wrap(err, errx.KindInvalid, CodeInvalidINI, "INI 序列化失败")
+		return errx.WrapCode(err, CodeInvalidINI, "INI 序列化失败")
 	}
 	var buf bytes.Buffer
 	_, _ = cfg.WriteTo(&buf)

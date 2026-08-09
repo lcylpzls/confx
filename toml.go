@@ -21,7 +21,7 @@ func loadToml(path string, out any) error {
 func parseToml(data []byte, out any) error {
 	md, err := toml.Decode(string(data), out)
 	if err != nil {
-		return errx.Wrap(err, errx.KindInvalid, CodeInvalidTOML, "TOML 解析失败")
+		return errx.WrapCode(err, CodeInvalidTOML, "TOML 解析失败")
 	}
 	if undecoded := md.Undecoded(); len(undecoded) > 0 {
 		keys := make([]string, 0, len(undecoded))
@@ -37,7 +37,7 @@ func parseToml(data []byte, out any) error {
 func saveToml(path string, data any) error {
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(data); err != nil {
-		return errx.Wrap(err, errx.KindInvalid, CodeInvalidTOML, "TOML 序列化失败")
+		return errx.WrapCode(err, CodeInvalidTOML, "TOML 序列化失败")
 	}
 	return writeConfigFile(path, buf.Bytes())
 }

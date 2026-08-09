@@ -23,9 +23,9 @@ func parseJson(data []byte, out any) error {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(out); err != nil {
 		if strings.Contains(err.Error(), "unknown field") {
-			return errx.Wrap(err, errx.KindInvalid, CodeUnknownKey, "配置包含未声明字段")
+			return errx.WrapCode(err, CodeUnknownKey, "配置包含未声明字段")
 		}
-		return errx.Wrap(err, errx.KindInvalid, CodeInvalidJSON, "JSON 解析失败")
+		return errx.WrapCode(err, CodeInvalidJSON, "JSON 解析失败")
 	}
 	return nil
 }
@@ -34,7 +34,7 @@ func parseJson(data []byte, out any) error {
 func saveJson(path string, data any) error {
 	buf, err := json.MarshalIndent(data, "", "  ")
 	if err != nil {
-		return errx.Wrap(err, errx.KindInvalid, CodeInvalidJSON, "JSON 序列化失败")
+		return errx.WrapCode(err, CodeInvalidJSON, "JSON 序列化失败")
 	}
 	return writeConfigFile(path, buf)
 }
