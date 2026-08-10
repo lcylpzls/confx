@@ -5,7 +5,7 @@
 严格校验未声明字段，错误统一使用
 [errx](https://github.com/lcylpzls/errx) 结构化错误。
 
-[![Go Version](https://img.shields.io/badge/Go-%3E%3D1.21-00ADD8?style=flat&logo=go)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-%3E%3D1.26.5-00ADD8?style=flat&logo=go)](https://go.dev/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![CI](https://github.com/lcylpzls/confx/actions/workflows/ci.yml/badge.svg)](https://github.com/lcylpzls/confx/actions/workflows/ci.yml)
 
