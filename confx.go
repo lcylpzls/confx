@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/lcylpzls/errx"
+	"github.com/lcylpzls/validx"
 )
 
 // ConfigType 配置格式类型。
@@ -156,22 +157,32 @@ func (m *ConfigManager) Save(path string, data any) error {
 	return nil
 }
 
-// checkTarget 校验 Load 目标必须是非空指针。
-func checkTarget(out any) error {
-	rv := reflect.ValueOf(out)
-	if !rv.IsValid() || rv.Kind() != reflect.Ptr || rv.IsNil() {
-		return errx.NewCode(CodeInvalidTarget, "配置目标必须为非空指针")
-	}
-	return nil
+// init 注册配置目标/数据校验规则到 validx 全局规则表，错误码保持 confx 语义。
+func init() {
+	_ = validx.RegisterRule("confx_target", func(value any, param, path string) error {
+		rv := reflect.ValueOf(value)
+		if !rv.IsValid() || rv.Kind() != reflect.Ptr || rv.IsNil() {
+			return errx.NewCode(CodeInvalidTarget, "配置目标必须为非空指针")
+		}
+		return nil
+	})
+	_ = validx.RegisterRule("confx_data", func(value any, param, path string) error {
+		rv := reflect.ValueOf(value)
+		if !rv.IsValid() || (rv.Kind() == reflect.Ptr && rv.IsNil()) {
+			return errx.NewCode(CodeInvalidTarget, "配置数据不能为空")
+		}
+		return nil
+	})
 }
 
-// checkData 校验 Save 数据不能为空。
+// checkTarget 校验 Load 目标必须是非空指针（统一走 validx 规则）。
+func checkTarget(out any) error {
+	return validx.ValidateFieldRaw(out, "confx_target")
+}
+
+// checkData 校验 Save 数据不能为空（统一走 validx 规则）。
 func checkData(data any) error {
-	rv := reflect.ValueOf(data)
-	if !rv.IsValid() || (rv.Kind() == reflect.Ptr && rv.IsNil()) {
-		return errx.NewCode(CodeInvalidTarget, "配置数据不能为空")
-	}
-	return nil
+	return validx.ValidateFieldRaw(data, "confx_data")
 }
 
 // pointerOf 返回 data 的指针形式；非指针值会先拷贝。
