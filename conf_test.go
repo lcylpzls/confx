@@ -1,6 +1,7 @@
 package confx
 
 import (
+	testx "github.com/lcylpzls/testx"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -56,18 +57,15 @@ func TestLoadConfRich(t *testing.T) {
 	if cfg.PtrV == nil || *cfg.PtrV != 7 {
 		t.Errorf("指针字段不符：%v", cfg.PtrV)
 	}
-	if !reflect.DeepEqual(cfg.ListV, []string{"a", "c"}) {
-		t.Errorf("切片字段不符：%v", cfg.ListV)
-	}
-	if !reflect.DeepEqual(cfg.IntList, []int{1, 2, 3}) {
-		t.Errorf("整型切片字段不符：%v", cfg.IntList)
-	}
+	testx.Equal(t, cfg.ListV, []string{"a", "c"})
+
+	testx.Equal(t, cfg.IntList, []int{1, 2, 3})
+
 	if cfg.Group == nil || cfg.Group.Val != "ok" {
 		t.Errorf("分组字段不符：%+v", cfg.Group)
 	}
-	if cfg.NoTag != "x" {
-		t.Errorf("无 tag 字段不符：%q", cfg.NoTag)
-	}
+	testx.Equal(t, cfg.NoTag, "x")
+
 }
 
 func TestSaveConfRichRoundTrip(t *testing.T) {
@@ -96,12 +94,10 @@ func TestSaveConfRichRoundTrip(t *testing.T) {
 	}
 	want := cfg
 	want.hidden = ""
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("往返结果不符：\n got %+v\nwant %+v", got, want)
-	}
-	if got.hidden != "" {
-		t.Errorf("未导出字段不应序列化：%q", got.hidden)
-	}
+	testx.Equal(t, got, want)
+
+	testx.Equal(t, got.hidden, "")
+
 }
 
 func TestLoadConfNilGroup(t *testing.T) {

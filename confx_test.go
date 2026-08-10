@@ -2,6 +2,7 @@ package confx
 
 import (
 	"errors"
+	testx "github.com/lcylpzls/testx"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -33,9 +34,8 @@ func wantConfig() testConfig {
 func mustManager(t *testing.T, format ConfigType) *ConfigManager {
 	t.Helper()
 	cm, err := NewConfigManager(format)
-	if err != nil {
-		t.Fatalf("NewConfigManager(%d) 失败：%v", format, err)
-	}
+	testx.RequireNoError(t, err)
+
 	return cm
 }
 
@@ -133,9 +133,8 @@ func TestErrorsCompat(t *testing.T) {
 	cm := mustManager(t, Toml)
 	var cfg testConfig
 	err := cm.Load(filepath.Join(t.TempDir(), "不存在.toml"), &cfg)
-	if err == nil {
-		t.Fatal("应返回错误")
-	}
+	testx.RequireError(t, err)
+
 	var e *errx.Error
 	if !errors.As(err, &e) {
 		t.Error("errors.As 应命中 *errx.Error")

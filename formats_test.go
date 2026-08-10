@@ -1,9 +1,9 @@
 package confx
 
 import (
+	testx "github.com/lcylpzls/testx"
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
 
 	"github.com/lcylpzls/errx"
@@ -88,9 +88,8 @@ func TestLoadSyntaxError(t *testing.T) {
 			cm := mustManager(t, tc.format)
 			var cfg testConfig
 			err := cm.Load(writeTemp(t, tc.syntax), &cfg)
-			if err == nil {
-				t.Fatal("非法语法应返回错误")
-			}
+			testx.RequireError(t, err)
+
 			if !errx.Is(err, tc.invalidCode) || errx.KindOf(err) != errx.KindInvalid {
 				t.Errorf("错误码/分类不符：%v", err)
 			}
@@ -104,9 +103,8 @@ func TestLoadTypeMismatch(t *testing.T) {
 			cm := mustManager(t, tc.format)
 			var cfg testConfig
 			err := cm.Load(writeTemp(t, tc.invalid), &cfg)
-			if err == nil {
-				t.Fatal("类型不匹配应返回错误")
-			}
+			testx.RequireError(t, err)
+
 			if !errx.Is(err, tc.invalidCode) || errx.KindOf(err) != errx.KindInvalid {
 				t.Errorf("错误码/分类不符：%v", err)
 			}
@@ -138,9 +136,8 @@ func TestLoadUnknownKey(t *testing.T) {
 				cm := mustManager(t, tc.format)
 				var cfg testConfig
 				err := cm.Load(writeTemp(t, data), &cfg)
-				if err == nil {
-					t.Fatal("未声明字段应返回错误")
-				}
+				testx.RequireError(t, err)
+
 				if !errx.Is(err, CodeUnknownKey) || errx.KindOf(err) != errx.KindInvalid {
 					t.Errorf("错误码/分类不符：%v", err)
 				}
@@ -155,9 +152,8 @@ func TestLoadMissingFile(t *testing.T) {
 			cm := mustManager(t, tc.format)
 			var cfg testConfig
 			err := cm.Load(filepath.Join(t.TempDir(), "不存在"), &cfg)
-			if err == nil {
-				t.Fatal("缺失文件应返回错误")
-			}
+			testx.RequireError(t, err)
+
 			if !errx.Is(err, CodeReadFailed) || errx.KindOf(err) != errx.KindUnavailable {
 				t.Errorf("错误码/分类不符：%v", err)
 			}
@@ -177,9 +173,8 @@ func TestSaveRoundTrip(t *testing.T) {
 			if err := cm.Load(path, &cfg); err != nil {
 				t.Fatalf("重新 Load 失败：%v", err)
 			}
-			if !reflect.DeepEqual(cfg, wantConfig()) {
-				t.Errorf("往返结果不符：%+v", cfg)
-			}
+			testx.Equal(t, cfg, wantConfig())
+
 		})
 	}
 }
@@ -189,9 +184,8 @@ func TestSaveWriteError(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cm := mustManager(t, tc.format)
 			err := cm.Save(t.TempDir(), wantConfig())
-			if err == nil {
-				t.Fatal("写入目录应返回错误")
-			}
+			testx.RequireError(t, err)
+
 			if !errx.Is(err, CodeWriteFailed) || errx.KindOf(err) != errx.KindUnavailable {
 				t.Errorf("错误码/分类不符：%v", err)
 			}
@@ -207,9 +201,8 @@ func TestSaveEncodeError(t *testing.T) {
 				Ch chan int
 			}{make(chan int)}
 			err := cm.Save(filepath.Join(t.TempDir(), "config"), bad)
-			if err == nil {
-				t.Fatal("不支持的类型应返回错误")
-			}
+			testx.RequireError(t, err)
+
 			if !errx.Is(err, tc.invalidCode) || errx.KindOf(err) != errx.KindInvalid {
 				t.Errorf("错误码/分类不符：%v", err)
 			}

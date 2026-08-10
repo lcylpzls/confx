@@ -3,6 +3,7 @@ package confx
 import (
 	"context"
 	"errors"
+	testx "github.com/lcylpzls/testx"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -41,9 +42,8 @@ func TestHotReloadReloads(t *testing.T) {
 	defer cancel()
 	ch, onChange := collectNotify()
 	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 10*time.Millisecond, onChange))
-	if err != nil {
-		t.Fatalf("NewConfigManager 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	path := filepath.Join(t.TempDir(), "config.toml")
 	writeHotReloadFile(t, path, hotReloadV1)
 	var cfg testConfig
@@ -53,9 +53,8 @@ func TestHotReloadReloads(t *testing.T) {
 	writeHotReloadFile(t, path, hotReloadV2)
 	select {
 	case err := <-ch:
-		if err != nil {
-			t.Fatalf("重载应成功：%v", err)
-		}
+		testx.RequireNoError(t, err)
+
 	case <-time.After(5 * time.Second):
 		t.Fatal("等待重载超时")
 	}
@@ -69,9 +68,8 @@ func TestHotReloadErrorKeepsOldConfig(t *testing.T) {
 	defer cancel()
 	ch, onChange := collectNotify()
 	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 10*time.Millisecond, onChange))
-	if err != nil {
-		t.Fatalf("NewConfigManager 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	path := filepath.Join(t.TempDir(), "config.toml")
 	writeHotReloadFile(t, path, hotReloadV1)
 	var cfg testConfig
@@ -81,9 +79,8 @@ func TestHotReloadErrorKeepsOldConfig(t *testing.T) {
 	writeHotReloadFile(t, path, "[server\nport = bad\n")
 	select {
 	case err := <-ch:
-		if err == nil {
-			t.Fatal("非法内容应回调错误")
-		}
+		testx.RequireError(t, err)
+
 	case <-time.After(5 * time.Second):
 		t.Fatal("等待失败回调超时")
 	}
@@ -93,9 +90,8 @@ func TestHotReloadErrorKeepsOldConfig(t *testing.T) {
 	writeHotReloadFile(t, path, hotReloadV2)
 	select {
 	case err := <-ch:
-		if err != nil {
-			t.Fatalf("修复后重载应成功：%v", err)
-		}
+		testx.RequireNoError(t, err)
+
 	case <-time.After(5 * time.Second):
 		t.Fatal("等待修复后重载超时")
 	}
@@ -109,9 +105,8 @@ func TestHotReloadFileRemoved(t *testing.T) {
 	defer cancel()
 	ch, onChange := collectNotify()
 	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 10*time.Millisecond, onChange))
-	if err != nil {
-		t.Fatalf("NewConfigManager 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	path := filepath.Join(t.TempDir(), "config.toml")
 	writeHotReloadFile(t, path, hotReloadV1)
 	var cfg testConfig
@@ -123,9 +118,8 @@ func TestHotReloadFileRemoved(t *testing.T) {
 	}
 	select {
 	case err := <-ch:
-		if err == nil {
-			t.Fatal("文件删除应回调错误")
-		}
+		testx.RequireError(t, err)
+
 	case <-time.After(5 * time.Second):
 		t.Fatal("等待删除回调超时")
 	}
@@ -141,9 +135,8 @@ func TestHotReloadSaveNoSelfTrigger(t *testing.T) {
 	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 20*time.Millisecond, func(err error) {
 		calls.Add(1)
 	}))
-	if err != nil {
-		t.Fatalf("NewConfigManager 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	path := filepath.Join(t.TempDir(), "config.toml")
 	writeHotReloadFile(t, path, hotReloadV1)
 	var cfg testConfig
@@ -167,9 +160,8 @@ func TestHotReloadReplacesWatch(t *testing.T) {
 	defer cancel()
 	ch, onChange := collectNotify()
 	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 10*time.Millisecond, onChange))
-	if err != nil {
-		t.Fatalf("NewConfigManager 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	dir := t.TempDir()
 	pathA := filepath.Join(dir, "a.toml")
 	pathB := filepath.Join(dir, "b.toml")
@@ -195,9 +187,8 @@ func TestHotReloadReplacesWatch(t *testing.T) {
 	writeHotReloadFile(t, pathB, hotReloadV2)
 	select {
 	case err := <-ch:
-		if err != nil {
-			t.Fatalf("新监听重载应成功：%v", err)
-		}
+		testx.RequireNoError(t, err)
+
 	case <-time.After(5 * time.Second):
 		t.Fatal("等待新监听重载超时")
 	}
@@ -211,9 +202,8 @@ func TestHotReloadChangeDuringPending(t *testing.T) {
 	defer cancel()
 	ch, onChange := collectNotify()
 	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 50*time.Millisecond, onChange))
-	if err != nil {
-		t.Fatalf("NewConfigManager 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	path := filepath.Join(t.TempDir(), "config.toml")
 	writeHotReloadFile(t, path, hotReloadV1)
 	var cfg testConfig
@@ -224,9 +214,8 @@ func TestHotReloadChangeDuringPending(t *testing.T) {
 	writeHotReloadFile(t, path, hotReloadV3)
 	select {
 	case err := <-ch:
-		if err != nil {
-			t.Fatalf("最终版本重载应成功：%v", err)
-		}
+		testx.RequireNoError(t, err)
+
 	case <-time.After(5 * time.Second):
 		t.Fatal("等待最终版本重载超时")
 	}
@@ -239,9 +228,8 @@ func TestHotReloadCancelStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ch, onChange := collectNotify()
 	cm, err := NewConfigManager(Toml, WithHotReload(ctx, 10*time.Millisecond, onChange))
-	if err != nil {
-		t.Fatalf("NewConfigManager 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	path := filepath.Join(t.TempDir(), "config.toml")
 	writeHotReloadFile(t, path, hotReloadV1)
 	var cfg testConfig
@@ -303,9 +291,8 @@ func TestReloadNotifyNilCallback(t *testing.T) {
 
 func TestReloadIntoStoppedWatch(t *testing.T) {
 	cm, err := NewConfigManager(Toml)
-	if err != nil {
-		t.Fatalf("NewConfigManager 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	path := writeTemp(t, hotReloadV1)
 	var cfg testConfig
 	w := &watchTarget{path: path, out: &cfg}
@@ -318,18 +305,16 @@ func TestReloadIntoStoppedWatch(t *testing.T) {
 
 func TestReloadCheckStopped(t *testing.T) {
 	cm, err := NewConfigManager(Toml)
-	if err != nil {
-		t.Fatalf("NewConfigManager 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	notified := false
 	cm.reload = &reloader{interval: time.Millisecond, onChange: func(err error) {
 		notified = true
 	}}
 	path := writeTemp(t, hotReloadV1)
 	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("stat 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	var cfg testConfig
 	w := &watchTarget{
 		path:           path,
@@ -340,25 +325,22 @@ func TestReloadCheckStopped(t *testing.T) {
 	}
 	cm.watch = nil
 	cm.reload.check(cm, w)
-	if notified {
-		t.Error("已停止的监听不应回调")
-	}
+	testx.False(t, notified)
+
 }
 
 func TestReloadCheckPendingChanged(t *testing.T) {
 	cm, err := NewConfigManager(Toml)
-	if err != nil {
-		t.Fatalf("NewConfigManager 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	notified := false
 	cm.reload = &reloader{onChange: func(err error) {
 		notified = true
 	}}
 	path := writeTemp(t, hotReloadV1)
 	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("stat 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	var cfg testConfig
 	w := &watchTarget{
 		path:           path,
@@ -369,9 +351,8 @@ func TestReloadCheckPendingChanged(t *testing.T) {
 	}
 	cm.watch = w
 	cm.reload.check(cm, w)
-	if notified {
-		t.Error("文件仍在变化时不应回调")
-	}
+	testx.False(t, notified)
+
 	if !w.pending {
 		t.Error("应保持待确认状态")
 	}
@@ -379,14 +360,12 @@ func TestReloadCheckPendingChanged(t *testing.T) {
 
 func TestRefreshWatchClearsPending(t *testing.T) {
 	cm, err := NewConfigManager(Toml)
-	if err != nil {
-		t.Fatalf("NewConfigManager 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	path := writeTemp(t, hotReloadV1)
 	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatalf("stat 失败：%v", err)
-	}
+	testx.RequireNoError(t, err)
+
 	var cfg testConfig
 	w := &watchTarget{path: path, out: &cfg, pending: true}
 	cm.watch = w
