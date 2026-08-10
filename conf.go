@@ -2,7 +2,6 @@ package confx
 
 import (
 	"bytes"
-	"fmt"
 	"reflect"
 	"sort"
 	"strconv"
@@ -68,7 +67,7 @@ func bindConfRec(v reflect.Value, p *properties.Properties, prefix string) error
 		v = v.Elem()
 	}
 	if v.Kind() != reflect.Struct {
-		return fmt.Errorf("配置目标必须是结构体，实际为 %s", v.Kind())
+		return errx.NewCodef(CodeInvalidTarget, "配置目标必须是结构体，实际为 %s", v.Kind())
 	}
 	t := v.Type()
 	for i := 0; i < t.NumField(); i++ {
@@ -99,7 +98,7 @@ func bindConfRec(v reflect.Value, p *properties.Properties, prefix string) error
 			continue
 		}
 		if err := setConfValue(fv, raw); err != nil {
-			return fmt.Errorf("字段 %s：%w", path, err)
+			return errx.Wrap(err, errx.KindInvalid, CodeInvalidConf, "字段 "+path)
 		}
 	}
 	return nil
@@ -161,7 +160,7 @@ func setConfValue(v reflect.Value, raw string) error {
 			v.Set(reflect.ValueOf(tm))
 			return nil
 		}
-		return fmt.Errorf("不支持的类型 %s", v.Type())
+		return errx.NewCodef(CodeInvalidConf, "不支持的类型 %s", v.Type())
 	}
 	return nil
 }
@@ -207,7 +206,7 @@ func reflectConf(p *properties.Properties, v reflect.Value, prefix string) error
 		v = v.Elem()
 	}
 	if v.Kind() != reflect.Struct {
-		return fmt.Errorf("配置数据必须是结构体，实际为 %s", v.Kind())
+		return errx.NewCodef(CodeInvalidConf, "配置数据必须是结构体，实际为 %s", v.Kind())
 	}
 	t := v.Type()
 	for i := 0; i < t.NumField(); i++ {
@@ -278,6 +277,6 @@ func formatConfValue(v reflect.Value) (string, error) {
 		if v.Type() == reflect.TypeOf(time.Time{}) {
 			return v.Interface().(time.Time).Format(time.RFC3339), nil
 		}
-		return "", fmt.Errorf("不支持的类型 %s", v.Type())
+		return "", errx.NewCodef(CodeInvalidConf, "不支持的类型 %s", v.Type())
 	}
 }

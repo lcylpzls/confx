@@ -2,6 +2,16 @@
 
 本项目遵循语义化版本（SemVer）。值得记录的变更统一维护在此文件。
 
+## [v0.5.1] - 2026-08-10
+
+### 变更
+
+- 配置解析/绑定/序列化错误统一 errx 化（CodeInvalidTarget / CodeInvalidConf / CodeInvalidYAML），对外错误带结构化 code/kind，消息保持原语义。
+
+### 质量
+
+- 根包语句覆盖率保持 100%；race / vet / staticcheck / fuzz / govulncheck 全绿。
+
 ## [v0.5.0] - 2026-08-10
 
 ### 变更

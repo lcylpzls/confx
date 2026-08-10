@@ -3,7 +3,6 @@ package confx
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"strings"
 
@@ -50,7 +49,7 @@ func saveYaml(path string, data any) error {
 func yamlMarshalSafe(data any) (buf []byte, err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("不支持的 YAML 值：%v", r)
+			err = errx.NewCodef(CodeInvalidYAML, "不支持的 YAML 值：%v", r)
 		}
 	}()
 	return yaml.Marshal(data)
