@@ -2,7 +2,7 @@
 // 通过 ConfigManager 统一入口加载（Load）与保存（Save）配置，
 // 支持 TOML、YAML、CONF（properties）、INI、JSON 五种格式。
 // 所有格式默认严格校验未声明字段，错误统一使用 errx 结构化错误。
-package confx
+package core
 
 import (
 	"os"

@@ -1,4 +1,4 @@
-package confx
+package core
 
 import (
 	"reflect"
