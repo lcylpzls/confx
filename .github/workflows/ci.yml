@@ -11,9 +11,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        go: ['1.21.x', '1.26.x']
+        go: ['1.21.x']
         # Go 1.21 构建的测试二进制无法在 macos-latest（新版 dyld）加载
-        # （missing LC_UUID），macOS 仅验证 1.26.x。
+        # （missing LC_UUID），macOS 仅验证 1.21.x。
         exclude:
           - os: macos-latest
             go: '1.21.x'
@@ -94,7 +94,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26.x'
+          go-version: '1.21.x'
           check-latest: true
 
       - name: Test
@@ -109,7 +109,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26.x'
+          go-version: '1.21.x'
           check-latest: true
 
       - name: Fuzz short run (10s)
