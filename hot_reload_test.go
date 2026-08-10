@@ -32,8 +32,13 @@ func collectNotify() (chan error, func(err error)) {
 
 func writeHotReloadFile(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatalf("写配置文件失败：%v", err)
+	// 先写临时文件再原子替换，避免热重载轮询读取到写入中间态。
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(content), 0o600); err != nil {
+		t.Fatalf("写临时配置文件失败：%v", err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		t.Fatalf("替换配置文件失败：%v", err)
 	}
 }
 
