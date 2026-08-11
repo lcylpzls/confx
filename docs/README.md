@@ -3,9 +3,6 @@
 | 文档 | 内容 |
 | --- | --- |
 | [../README.md](../README.md) | 快速开始与设计约定 |
-| [api-v0.3.0.md](api-v0.3.0.md) | v0.3.0 API 基线 |
-| [api-v0.2.0.md](api-v0.2.0.md) | v0.2.0 API 基线 |
-| [api-v0.1.0.md](api-v0.1.0.md) | v0.1.0 API 基线（历史） |
 | [../CHANGELOG.md](../CHANGELOG.md) | 版本变更记录 |
 
 ## 设计原则
