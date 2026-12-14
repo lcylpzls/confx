@@ -31,9 +31,9 @@ func wantConfig() testConfig {
 	return cfg
 }
 
-func mustManager(t *testing.T, format ConfigType) *ConfigManager {
+func mustManager(t *testing.T, format ConfigType, opts ...Option) *ConfigManager {
 	t.Helper()
-	cm, err := NewConfigManager(format)
+	cm, err := NewConfigManager(format, opts...)
 	testx.RequireNoError(t, err)
 
 	return cm

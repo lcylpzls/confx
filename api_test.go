@@ -14,6 +14,7 @@ func TestPublicAPI(t *testing.T) {
 	defer cancel()
 
 	cm, err := confx.NewConfigManager(confx.Toml,
+		confx.WithAllowUnknownKeys(),
 		confx.WithHotReload(ctx, time.Second, func(error) {}),
 	)
 	if err != nil || cm == nil {

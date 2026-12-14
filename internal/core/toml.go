@@ -9,19 +9,22 @@ import (
 )
 
 // loadToml 加载 TOML 配置文件并绑定到 out。
-func loadToml(path string, out any) error {
+func loadToml(path string, out any, allowUnknownKeys bool) error {
 	data, err := readConfigFile(path)
 	if err != nil {
 		return err
 	}
-	return parseToml(data, out)
+	return parseToml(data, out, allowUnknownKeys)
 }
 
-// parseToml 解析 TOML 字节并绑定到 out，严格校验未声明字段。
-func parseToml(data []byte, out any) error {
+// parseToml 解析 TOML 字节并绑定到 out，可选择是否校验未声明字段。
+func parseToml(data []byte, out any, allowUnknownKeys bool) error {
 	md, err := toml.Decode(string(data), out)
 	if err != nil {
 		return errx.WrapCode(err, CodeInvalidTOML, "TOML 解析失败")
+	}
+	if allowUnknownKeys {
+		return nil
 	}
 	if undecoded := md.Undecoded(); len(undecoded) > 0 {
 		keys := make([]string, 0, len(undecoded))

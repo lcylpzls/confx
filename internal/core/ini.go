@@ -10,22 +10,25 @@ import (
 )
 
 // loadIni 加载 INI 配置文件并绑定到 out。
-func loadIni(path string, out any) error {
+func loadIni(path string, out any, allowUnknownKeys bool) error {
 	data, err := readConfigFile(path)
 	if err != nil {
 		return err
 	}
-	return parseIni(data, out)
+	return parseIni(data, out, allowUnknownKeys)
 }
 
-// parseIni 解析 INI 字节并绑定到 out，严格校验未声明字段。
-func parseIni(data []byte, out any) error {
+// parseIni 解析 INI 字节并绑定到 out，可选择是否校验未声明字段。
+func parseIni(data []byte, out any, allowUnknownKeys bool) error {
 	cfg, err := ini.Load(data)
 	if err != nil {
 		return errx.WrapCode(err, CodeInvalidINI, "INI 解析失败")
 	}
 	if err := cfg.StrictMapTo(out); err != nil {
 		return errx.WrapCode(err, CodeInvalidINI, "INI 绑定失败")
+	}
+	if allowUnknownKeys {
+		return nil
 	}
 	if unknown := iniUnknownKeys(cfg, reflect.TypeOf(out).Elem()); len(unknown) > 0 {
 		return unknownKeyErr(unknown)

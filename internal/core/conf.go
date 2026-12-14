@@ -13,31 +13,33 @@ import (
 )
 
 // loadConf 加载 properties 配置文件并绑定到 out。
-func loadConf(path string, out any) error {
+func loadConf(path string, out any, allowUnknownKeys bool) error {
 	data, err := readConfigFile(path)
 	if err != nil {
 		return err
 	}
-	return parseConf(data, out)
+	return parseConf(data, out, allowUnknownKeys)
 }
 
-// parseConf 解析 properties 字节并绑定到 out，严格校验未声明字段。
-func parseConf(data []byte, out any) error {
+// parseConf 解析 properties 字节并绑定到 out，可选择是否校验未声明字段。
+func parseConf(data []byte, out any, allowUnknownKeys bool) error {
 	p, err := properties.Load(data, properties.UTF8)
 	if err != nil {
 		return errx.WrapCode(err, CodeInvalidConf, "CONF 解析失败")
 	}
 	p.DisableExpansion = true
-	expected := collectKeys(reflect.TypeOf(out).Elem(), "conf", ".")
-	var unknown []string
-	for _, key := range p.Keys() {
-		if !expected[key] {
-			unknown = append(unknown, key)
+	if !allowUnknownKeys {
+		expected := collectKeys(reflect.TypeOf(out).Elem(), "conf", ".")
+		var unknown []string
+		for _, key := range p.Keys() {
+			if !expected[key] {
+				unknown = append(unknown, key)
+			}
 		}
-	}
-	if len(unknown) > 0 {
-		sort.Strings(unknown)
-		return unknownKeyErr(unknown)
+		if len(unknown) > 0 {
+			sort.Strings(unknown)
+			return unknownKeyErr(unknown)
+		}
 	}
 	if err := bindConf(p, out); err != nil {
 		return errx.WrapCode(err, CodeInvalidConf, "CONF 绑定失败")

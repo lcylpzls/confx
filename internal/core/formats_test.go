@@ -10,60 +10,66 @@ import (
 )
 
 type formatCase struct {
-	name        string
-	format      ConfigType
-	valid       string
-	syntax      string
-	invalid     string
-	unknown     []string
-	invalidCode errx.Code
+	name         string
+	format       ConfigType
+	valid        string
+	syntax       string
+	invalid      string
+	unknown      []string
+	allowUnknown string
+	invalidCode  errx.Code
 }
 
 var formatCases = []formatCase{
 	{
-		name:        "toml",
-		format:      Toml,
-		valid:       "debug = true\n\n[server]\nhost = \"127.0.0.1\"\nport = 8080\n",
-		syntax:      "[server\n",
-		invalid:     "[server]\nport = \"abc\"\n",
-		unknown:     []string{"[server]\nhost = \"h\"\nport = 1\nunknown = 1\n", "[server]\nhost = \"h\"\nport = 1\n[extra]\nx = 1\n"},
-		invalidCode: CodeInvalidTOML,
+		name:         "toml",
+		format:       Toml,
+		valid:        "debug = true\n\n[server]\nhost = \"127.0.0.1\"\nport = 8080\n",
+		syntax:       "[server\n",
+		invalid:      "[server]\nport = \"abc\"\n",
+		unknown:      []string{"[server]\nhost = \"h\"\nport = 1\nunknown = 1\n", "[server]\nhost = \"h\"\nport = 1\n[extra]\nx = 1\n"},
+		allowUnknown: "debug = true\nunknown = 1\n\n[server]\nhost = \"127.0.0.1\"\nport = 8080\n",
+		invalidCode:  CodeInvalidTOML,
 	},
 	{
-		name:        "yaml",
-		format:      Yaml,
-		valid:       "debug: true\nserver:\n  host: 127.0.0.1\n  port: 8080\n",
-		syntax:      "server: [\n",
-		invalid:     "server:\n  port: abc\n",
-		unknown:     []string{"server:\n  host: h\n  port: 1\n  unknown: 1\n"},
-		invalidCode: CodeInvalidYAML,
+		name:         "yaml",
+		format:       Yaml,
+		valid:        "debug: true\nserver:\n  host: 127.0.0.1\n  port: 8080\n",
+		syntax:       "server: [\n",
+		invalid:      "server:\n  port: abc\n",
+		unknown:      []string{"server:\n  host: h\n  port: 1\n  unknown: 1\n"},
+		allowUnknown: "debug: true\nunknown: 1\nserver:\n  host: 127.0.0.1\n  port: 8080\n",
+		invalidCode:  CodeInvalidYAML,
 	},
 	{
-		name:        "conf",
-		format:      Conf,
-		valid:       "debug = true\nserver.host = 127.0.0.1\nserver.port = 8080\n",
-		syntax:      "a = ${",
-		invalid:     "server.port = abc\n",
-		unknown:     []string{"server.host = h\nserver.port = 1\nserver.unknown = 1\n"},
-		invalidCode: CodeInvalidConf,
+		name:         "conf",
+		format:       Conf,
+		valid:        "debug = true\nserver.host = 127.0.0.1\nserver.port = 8080\n",
+		syntax:       "a = ${",
+		invalid:      "server.port = abc\n",
+		unknown:      []string{"server.host = h\nserver.port = 1\nserver.unknown = 1\n"},
+		allowUnknown: "debug = true\nunknown = 1\nserver.host = 127.0.0.1\nserver.port = 8080\n",
+		invalidCode:  CodeInvalidConf,
 	},
 	{
-		name:        "ini",
-		format:      Ini,
-		valid:       "debug = true\n\n[server]\nhost = 127.0.0.1\nport = 8080\n",
-		syntax:      "[server\n",
-		invalid:     "[server]\nport = abc\n",
-		unknown:     []string{"[server]\nhost = h\nport = 1\nunknown = 1\n", "[extra]\nx = 1\n"},
-		invalidCode: CodeInvalidINI,
+		name:         "ini",
+		format:       Ini,
+		valid:        "debug = true\n\n[server]\nhost = 127.0.0.1\nport = 8080\n",
+		syntax:       "[server\n",
+		invalid:      "[server]\nport = abc\n",
+		unknown:      []string{"[server]\nhost = h\nport = 1\nunknown = 1\n", "[extra]\nx = 1\n"},
+		allowUnknown: "debug = true\nunknown = 1\n\n[server]\nhost = 127.0.0.1\nport = 8080\n\n[extra]\nx = 1\n",
+		invalidCode:  CodeInvalidINI,
 	},
 	{
-		name:        "json",
-		format:      Json,
-		valid:       "{\n  \"debug\": true,\n  \"server\": {\n    \"host\": \"127.0.0.1\",\n    \"port\": 8080\n  }\n}\n",
-		syntax:      "{",
-		invalid:     "{\"server\":{\"port\":\"abc\"}}",
-		unknown:     []string{"{\"server\":{\"host\":\"h\",\"port\":1,\"unknown\":1}}"},
-		invalidCode: CodeInvalidJSON,
+		name:         "json",
+		format:       Json,
+		valid:        "{\n  \"debug\": true,\n  \"server\": {\n    \"host\": \"127.0.0.1\",\n    \"port\": 8080\n  }\n}\n",
+		syntax:       "{",
+		invalid:      "{\"server\":{\"port\":\"abc\"}}",
+		unknown:      []string{"{\"server\":{\"host\":\"h\",\"port\":1,\"unknown\":1}}"},
+		allowUnknown: "{\"debug\":true,\"unknown\":1,\"server\":{\"host\":\"127.0.0.1\",\"port\":8080}}",
+		invalidCode:  CodeInvalidJSON,
 	},
 }
 
@@ -140,6 +146,47 @@ func TestLoadUnknownKey(t *testing.T) {
 
 				if !errx.Is(err, CodeUnknownKey) || errx.KindOf(err) != errx.KindInvalid {
 					t.Errorf("错误码/分类不符：%v", err)
+				}
+			})
+		}
+	}
+}
+
+func TestLoadAllowUnknownKeys(t *testing.T) {
+	for _, tc := range formatCases {
+		t.Run(tc.name, func(t *testing.T) {
+			cm := mustManager(t, tc.format, WithAllowUnknownKeys())
+			var cfg testConfig
+			if err := cm.Load(writeTemp(t, tc.allowUnknown), &cfg); err != nil {
+				t.Fatalf("宽容模式 Load 失败：%v", err)
+			}
+			if cfg != wantConfig() {
+				t.Errorf("已声明字段绑定结果不符：%+v", cfg)
+			}
+		})
+	}
+}
+
+func TestLoadAllowUnknownKeysErrorsKeepOut(t *testing.T) {
+	for _, tc := range formatCases {
+		tests := []struct {
+			name string
+			data string
+		}{
+			{name: "语法错误", data: tc.syntax},
+			{name: "类型错误", data: tc.invalid},
+		}
+		for _, tt := range tests {
+			t.Run(tc.name+"/"+tt.name, func(t *testing.T) {
+				cm := mustManager(t, tc.format, WithAllowUnknownKeys())
+				out := wantConfig()
+				err := cm.Load(writeTemp(t, tt.data), &out)
+				testx.RequireError(t, err)
+				if !errx.Is(err, tc.invalidCode) || errx.KindOf(err) != errx.KindInvalid {
+					t.Errorf("错误码/分类不符：%v", err)
+				}
+				if out != wantConfig() {
+					t.Errorf("失败加载不应修改 out：%+v", out)
 				}
 			})
 		}

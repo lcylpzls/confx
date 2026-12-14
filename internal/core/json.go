@@ -9,18 +9,20 @@ import (
 )
 
 // loadJson 加载 JSON 配置文件并绑定到 out。
-func loadJson(path string, out any) error {
+func loadJson(path string, out any, allowUnknownKeys bool) error {
 	data, err := readConfigFile(path)
 	if err != nil {
 		return err
 	}
-	return parseJson(data, out)
+	return parseJson(data, out, allowUnknownKeys)
 }
 
-// parseJson 解析 JSON 字节并绑定到 out，严格校验未声明字段。
-func parseJson(data []byte, out any) error {
+// parseJson 解析 JSON 字节并绑定到 out，可选择是否校验未声明字段。
+func parseJson(data []byte, out any, allowUnknownKeys bool) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
+	if !allowUnknownKeys {
+		dec.DisallowUnknownFields()
+	}
 	if err := dec.Decode(out); err != nil {
 		if strings.Contains(err.Error(), "unknown field") {
 			return errx.WrapCode(err, CodeUnknownKey, "配置包含未声明字段")

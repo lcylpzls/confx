@@ -2,7 +2,7 @@
 
 多格式配置加载库，定位为大型项目的基础依赖之一。
 支持 TOML、YAML、CONF（properties）、INI、JSON 五种格式，
-严格校验未声明字段，错误统一使用
+默认严格校验未声明字段，也可显式启用未知键容忍模式；错误统一使用
 [errx](https://github.com/lcylpzls/errx) 结构化错误。
 
 [![Go Version](https://img.shields.io/badge/Go-%3E%3D1.26.5-00ADD8?style=flat&logo=go)](https://go.dev/)
@@ -87,6 +87,22 @@ cm, err := confx.NewConfigManager(confx.Toml, confx.WithHotReload(
   都会释放；
 - 轮询间隔必须大于 0，`ctx` 不能为 nil，否则返回 `CONF_INVALID_OPTION`。
 
+## 未声明键容忍（可选）
+
+默认模式要求配置中的所有键都能映射到目标结构体，拼写错误会返回
+`CONF_UNKNOWN_KEY`。迁移旧系统或需要兼容部署方扩展键时，可显式启用：
+
+```go
+cm, err := confx.NewConfigManager(
+	confx.Ini,
+	confx.WithAllowUnknownKeys(),
+)
+```
+
+该选项对五种格式和热重载统一生效，只忽略目标结构体未声明的键。
+语法错误、已知字段类型不匹配和绑定错误仍会失败，`Load` 失败时也不会
+修改目标值。未调用该选项时继续保持严格默认，避免拼写错误被静默忽略。
+
 ## 支持格式
 
 | ConfigType | 格式 | 结构体标签 |
@@ -103,8 +119,9 @@ cm, err := confx.NewConfigManager(confx.Toml, confx.WithHotReload(
   `saveXxx` 函数对，对外仅暴露 `Load` / `Save` 两个方法；
 - **热重载可选**：`WithHotReload(ctx, interval, onChange)` 按需开启，
   失败保留旧配置，不新增公开方法；
-- **严格模式**：所有格式均校验未声明字段，拼写错误返回 `CONF_UNKNOWN_KEY`，
-  防止被静默忽略；
+- **默认严格**：所有格式均校验未声明字段，拼写错误返回 `CONF_UNKNOWN_KEY`；
+  调用方可用 `WithAllowUnknownKeys()` 显式容忍扩展键，但语法、类型和绑定
+  错误仍会失败；
 - **错误统一**：读取失败 `KindUnavailable`，解析/绑定/未声明字段 `KindInvalid`，
   可用 `errx.Is` / `errors.As` 判断；
 - **失败不改值**：`Load` 先解析到临时对象，成功后整体替换 `out`；解析失败时

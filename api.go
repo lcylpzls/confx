@@ -38,6 +38,13 @@ const (
 func NewConfigManager(format ConfigType, opts ...Option) (*ConfigManager, error) {
 	return core.NewConfigManager(format, opts...)
 }
+
+// WithAllowUnknownKeys 忽略目标结构体未声明的配置键，并对全部支持格式生效。
+// 未启用时默认严格拒绝未知键；语法错误和已知字段绑定错误仍会失败。
+func WithAllowUnknownKeys() Option {
+	return core.WithAllowUnknownKeys()
+}
+
 func WithHotReload(ctx context.Context, interval time.Duration, onChange func(err error)) Option {
 	return core.WithHotReload(ctx, interval, onChange)
 }

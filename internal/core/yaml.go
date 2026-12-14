@@ -11,18 +11,18 @@ import (
 )
 
 // loadYaml 加载 YAML 配置文件并绑定到 out。
-func loadYaml(path string, out any) error {
+func loadYaml(path string, out any, allowUnknownKeys bool) error {
 	data, err := readConfigFile(path)
 	if err != nil {
 		return err
 	}
-	return parseYaml(data, out)
+	return parseYaml(data, out, allowUnknownKeys)
 }
 
-// parseYaml 解析 YAML 字节并绑定到 out，严格校验未声明字段。
-func parseYaml(data []byte, out any) error {
+// parseYaml 解析 YAML 字节并绑定到 out，可选择是否校验未声明字段。
+func parseYaml(data []byte, out any, allowUnknownKeys bool) error {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
+	dec.KnownFields(!allowUnknownKeys)
 	if err := dec.Decode(out); err != nil {
 		if errors.Is(err, io.EOF) {
 			return nil

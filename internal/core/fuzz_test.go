@@ -14,11 +14,13 @@ func FuzzParse(f *testing.F) {
 		f.Add([]byte(seed))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		var cfg testConfig
-		_ = parseToml(data, &cfg)
-		_ = parseYaml(data, &cfg)
-		_ = parseConf(data, &cfg)
-		_ = parseIni(data, &cfg)
-		_ = parseJson(data, &cfg)
+		for _, allowUnknownKeys := range []bool{false, true} {
+			var cfg testConfig
+			_ = parseToml(data, &cfg, allowUnknownKeys)
+			_ = parseYaml(data, &cfg, allowUnknownKeys)
+			_ = parseConf(data, &cfg, allowUnknownKeys)
+			_ = parseIni(data, &cfg, allowUnknownKeys)
+			_ = parseJson(data, &cfg, allowUnknownKeys)
+		}
 	})
 }

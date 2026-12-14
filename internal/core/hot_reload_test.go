@@ -68,6 +68,36 @@ func TestHotReloadReloads(t *testing.T) {
 	}
 }
 
+func TestHotReloadAllowUnknownKeys(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ch, onChange := collectNotify()
+	cm, err := NewConfigManager(
+		Toml,
+		WithAllowUnknownKeys(),
+		WithHotReload(ctx, 10*time.Millisecond, onChange),
+	)
+	testx.RequireNoError(t, err)
+
+	path := filepath.Join(t.TempDir(), "config.toml")
+	writeHotReloadFile(t, path, hotReloadV1+"unknown = 1\n")
+	var cfg testConfig
+	if err := cm.Load(path, &cfg); err != nil {
+		t.Fatalf("宽容模式 Load 失败：%v", err)
+	}
+	writeHotReloadFile(t, path, hotReloadV2+"unknown = 2\n")
+	select {
+	case err := <-ch:
+		testx.RequireNoError(t, err)
+
+	case <-time.After(5 * time.Second):
+		t.Fatal("等待宽容模式重载超时")
+	}
+	if cfg.Server.Port != 9090 {
+		t.Errorf("宽容模式重载未更新配置：%+v", cfg)
+	}
+}
+
 func TestHotReloadErrorKeepsOldConfig(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

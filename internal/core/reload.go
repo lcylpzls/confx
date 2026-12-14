@@ -10,6 +10,14 @@ import (
 // Option 配置管理器选项。
 type Option func(*ConfigManager)
 
+// WithAllowUnknownKeys 忽略目标结构体未声明的配置键，并对全部支持格式生效。
+// 该选项不放宽语法校验或已知字段的类型绑定；未启用时仍严格拒绝未知键。
+func WithAllowUnknownKeys() Option {
+	return func(m *ConfigManager) {
+		m.allowUnknownKeys = true
+	}
+}
+
 // WithHotReload 开启配置热重载：
 // ctx 取消时停止监听并释放轮询 goroutine（程序退出前应调用 cancel 释放资源），
 // interval 为轮询间隔，onChange 在每次重载后回调
@@ -151,7 +159,7 @@ func (r *reloader) notify(err error) {
 func (m *ConfigManager) reloadInto(w *watchTarget) (bool, error) {
 	rv := reflect.ValueOf(w.out)
 	tmp := reflect.New(rv.Type().Elem())
-	if err := m.load(w.path, tmp.Interface()); err != nil {
+	if err := m.load(w.path, tmp.Interface(), m.allowUnknownKeys); err != nil {
 		return true, err
 	}
 	m.mu.Lock()

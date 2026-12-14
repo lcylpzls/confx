@@ -1,7 +1,8 @@
 // Package confx 提供多格式配置加载与保存能力：
 // 通过 ConfigManager 统一入口加载（Load）与保存（Save）配置，
 // 支持 TOML、YAML、CONF（properties）、INI、JSON 五种格式。
-// 所有格式默认严格校验未声明字段，错误统一使用 errx 结构化错误。
+// 所有格式默认严格校验未声明字段，也可通过选项显式忽略未声明字段；
+// 错误统一使用 errx 结构化错误。
 package core
 
 import (
@@ -83,13 +84,15 @@ func init() {
 }
 
 // ConfigManager 是配置管理入口，持有指定格式的加载与保存函数。
+// 默认严格校验未声明字段，可通过 WithAllowUnknownKeys 显式放宽。
 type ConfigManager struct {
-	load func(path string, out any) error
+	load func(path string, out any, allowUnknownKeys bool) error
 	save func(path string, data any) error
 
-	reload *reloader
-	mu     sync.Mutex
-	watch  *watchTarget
+	allowUnknownKeys bool
+	reload           *reloader
+	mu               sync.Mutex
+	watch            *watchTarget
 }
 
 // NewConfigManager 创建指定格式的配置管理器。
@@ -130,7 +133,7 @@ func (m *ConfigManager) Load(path string, out any) error {
 	}
 	rv := reflect.ValueOf(out)
 	tmp := reflect.New(rv.Type().Elem())
-	if err := m.load(path, tmp.Interface()); err != nil {
+	if err := m.load(path, tmp.Interface(), m.allowUnknownKeys); err != nil {
 		return err
 	}
 	m.mu.Lock()
