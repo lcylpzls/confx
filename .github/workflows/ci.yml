@@ -73,7 +73,7 @@ jobs:
           - distro: fedora:41
             prepare: dnf -y install git ca-certificates curl tar
           - distro: rockylinux:9
-            prepare: dnf -y install --setopt=install_weak_deps=False git
+            prepare: dnf -y install --setopt=install_weak_deps=False bash git
           - distro: archlinux:latest
             prepare: pacman -Syu --noconfirm git ca-certificates curl tar
           - distro: alpine:3.20
@@ -98,6 +98,12 @@ jobs:
           check-latest: true
 
       - name: Test
+        if: matrix.distro != 'rockylinux:9'
+        run: go test -count=1 ./...
+
+      - name: Test (Rocky Linux)
+        if: matrix.distro == 'rockylinux:9'
+        shell: /bin/bash --noprofile --norc -e -o pipefail {0}
         run: go test -count=1 ./...
 
   fuzz:
